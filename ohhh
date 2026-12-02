@@ -1,0 +1,86 @@
+-- ToiletSpawner (Script in ServerScriptService)
+-- Spawns a toilet in front of every player when they join.
+local Players = game:GetService("Players")
+
+local DISTANCE_IN_FRONT = 6
+
+local WHITE = Color3.fromRGB(245, 245, 245)
+local CHROME = Color3.fromRGB(190, 190, 200)
+
+local function makePart(model, name, size, cframe, color, shape, material)
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.CFrame = cframe
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	p.Shape = shape or Enum.PartType.Block
+	p.Anchored = true
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Parent = model
+	return p
+end
+
+-- Cylinders in Roblox run along the X axis, so this turns them upright
+local UPRIGHT = CFrame.Angles(0, 0, math.rad(90))
+
+local function buildToilet(root, ownerName)
+	-- root: ground position. The toilet's front (bowl) faces root's -Z direction
+	local model = Instance.new("Model")
+	model.Name = ownerName .. "'s Toilet"
+
+	local base = makePart(model, "Base", Vector3.new(1.6, 1.4, 2), root * CFrame.new(0, 0.7, 0), WHITE)
+	makePart(model, "Bowl", Vector3.new(1, 2.6, 2.6), root * CFrame.new(0, 1.9, -0.3) * UPRIGHT, WHITE, Enum.PartType.Cylinder)
+	makePart(model, "SeatRing", Vector3.new(0.2, 2.7, 2.7), root * CFrame.new(0, 2.5, -0.3) * UPRIGHT, WHITE, Enum.PartType.Cylinder)
+	makePart(model, "Tank", Vector3.new(2.6, 2.4, 1), root * CFrame.new(0, 3.2, 1.4), WHITE)
+	makePart(model, "TankLid", Vector3.new(2.8, 0.2, 1.2), root * CFrame.new(0, 4.5, 1.4), WHITE)
+	makePart(model, "Handle", Vector3.new(0.6, 0.15, 0.15), root * CFrame.new(-0.9, 4.0, 0.85), CHROME, nil, Enum.Material.Metal)
+
+	-- An invisible Seat so players can actually sit on it
+	local seat = Instance.new("Seat")
+	seat.Name = "Seat"
+	seat.Size = Vector3.new(2, 0.2, 2)
+	seat.CFrame = root * CFrame.new(0, 2.55, -0.3)
+	seat.Transparency = 1
+	seat.Anchored = true
+	seat.Parent = model
+
+	model.PrimaryPart = base
+	model.Parent = workspace
+	return model
+end
+
+local function spawnToiletFor(player, character)
+	local hrp = character:WaitForChild("HumanoidRootPart", 10)
+	if not hrp then return end
+	task.wait(0.5) -- let the character settle
+
+	-- Spot in front of the player
+	local flatLook = Vector3.new(hrp.CFrame.LookVector.X, 0, hrp.CFrame.LookVector.Z).Unit
+	local target = hrp.Position + flatLook * DISTANCE_IN_FRONT
+
+	-- Find the ground under that spot
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = { character }
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local hit = workspace:Raycast(target + Vector3.new(0, 10, 0), Vector3.new(0, -100, 0), params)
+	local groundY = hit and hit.Position.Y or (hrp.Position.Y - 3)
+
+	local groundPos = Vector3.new(target.X, groundY, target.Z)
+	local facePlayer = Vector3.new(hrp.Position.X, groundY, hrp.Position.Z)
+
+	buildToilet(CFrame.lookAt(groundPos, facePlayer), player.Name)
+end
+
+local function onPlayerAdded(player)
+	local character = player.Character or player.CharacterAdded:Wait()
+	spawnToiletFor(player, character)
+end
+
+Players.PlayerAdded:Connect(onPlayerAdded)
+
+-- Catch anyone who joined before this script started running
+for _, player in Players:GetPlayers() do
+	task.spawn(onPlayerAdded, player)
+end
